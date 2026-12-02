@@ -8,7 +8,7 @@ const billSchema = new mongoose.Schema(
       required: [true, "Shop ID is required"],
     },
     billMonth: {
-      type: String, // Format: "YYYY-MM" e.g. "2025-01"
+      type: String, // BS month key "YYYY-MM" e.g. "2083-06" (Asoj). Legacy AD keys still accepted.
       required: [true, "Bill month is required"],
     },
     previousReading: {
@@ -37,6 +37,11 @@ const billSchema = new mongoose.Schema(
       min: 0,
     },
     previousDue: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    waterBill: {
       type: Number,
       default: 0,
       min: 0,

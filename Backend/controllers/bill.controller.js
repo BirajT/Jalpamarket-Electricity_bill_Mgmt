@@ -14,6 +14,7 @@ export const generateBill = asyncHandler(async (req, res) => {
     previousReading,
     currentReading,
     previousDue,
+    waterBill,
     ratePerUnit: customRate,
     notes,
   } = req.body;
@@ -45,10 +46,11 @@ export const generateBill = asyncHandler(async (req, res) => {
   }
 
   // Bill calculation
-  const consumedUnit = currentReading - previousReading;
-  const billAmount = consumedUnit * ratePerUnit;
-  const due = previousDue || 0;
-  const finalAmount = billAmount + due;
+  const consumedUnit  = currentReading - previousReading;
+  const billAmount    = consumedUnit * ratePerUnit;
+  const due           = previousDue  || 0;
+  const water         = waterBill    || 0;
+  const finalAmount   = billAmount + due + water;
 
   const bill = await Bill.create({
     shopId,
@@ -59,6 +61,7 @@ export const generateBill = asyncHandler(async (req, res) => {
     ratePerUnit,
     billAmount,
     previousDue: due,
+    waterBill:   water,
     finalAmount,
     remainingDue: finalAmount,
     paymentStatus: "unpaid",
@@ -97,7 +100,13 @@ export const getBills = asyncHandler(async (req, res) => {
     filter.shopId = shopId;
   }
 
-  if (billMonth) filter.billMonth = billMonth;
+  if (billMonth) {
+    const months = String(billMonth)
+      .split(",")
+      .map((m) => m.trim())
+      .filter(Boolean);
+    filter.billMonth = months.length > 1 ? { $in: months } : months[0];
+  }
   if (paymentStatus) filter.paymentStatus = paymentStatus;
 
   let query = Bill.find(filter)
@@ -202,6 +211,82 @@ export const payBill = asyncHandler(async (req, res) => {
     success: true,
     message: "Payment recorded successfully",
     data: updatedBill,
+  });
+});
+
+// PUT /api/bills/:id  — edit bill (recalculates amounts)
+export const updateBill = asyncHandler(async (req, res) => {
+  const {
+    previousReading,
+    currentReading,
+    previousDue,
+    waterBill,
+    ratePerUnit,
+    billMonth,
+    notes,
+  } = req.body;
+
+  const bill = await Bill.findById(req.params.id);
+  if (!bill) {
+    throw new CustomError("Bill not found", 404);
+  }
+
+  if (bill.paymentStatus === "paid") {
+    throw new CustomError("Cannot edit a fully paid bill", 400);
+  }
+
+  const newPrevReading  = previousReading  ?? bill.previousReading;
+  const newCurrReading  = currentReading   ?? bill.currentReading;
+  const newPreviousDue  = previousDue      ?? bill.previousDue;
+  const newWaterBill    = waterBill        ?? bill.waterBill ?? 0;
+  const newRate         = ratePerUnit      ?? bill.ratePerUnit;
+  const newBillMonth    = billMonth        ?? bill.billMonth;
+
+  if (newCurrReading < newPrevReading) {
+    throw new CustomError("Current reading cannot be less than previous reading", 400);
+  }
+
+  if (newBillMonth !== bill.billMonth) {
+    const dup = await Bill.findOne({ shopId: bill.shopId, billMonth: newBillMonth, _id: { $ne: bill._id } });
+    if (dup) {
+      throw new CustomError(`Bill for ${newBillMonth} already exists for this shop`, 409);
+    }
+  }
+
+  // Recalculate
+  const consumedUnit  = newCurrReading - newPrevReading;
+  const billAmount    = consumedUnit * newRate;
+  const finalAmount   = billAmount + newPreviousDue + newWaterBill;
+  const remainingDue  = Math.max(0, finalAmount - bill.paidAmount);
+
+  let paymentStatus = bill.paymentStatus;
+  if (bill.paidAmount <= 0)   paymentStatus = "unpaid";
+  else if (remainingDue <= 0) paymentStatus = "paid";
+  else                        paymentStatus = "partial";
+
+  const updated = await Bill.findByIdAndUpdate(
+    req.params.id,
+    {
+      billMonth:       newBillMonth,
+      previousReading: newPrevReading,
+      currentReading:  newCurrReading,
+      consumedUnit,
+      ratePerUnit:     newRate,
+      billAmount,
+      previousDue:     newPreviousDue,
+      waterBill:       newWaterBill,
+      finalAmount,
+      remainingDue,
+      paymentStatus,
+      notes: notes ?? bill.notes,
+    },
+    { new: true, runValidators: true }
+  ).populate("shopId", "shopName shopNumber ownerName phone");
+
+  res.status(200).json({
+    success: true,
+    message: "Bill updated successfully",
+    data: updated,
   });
 });
 

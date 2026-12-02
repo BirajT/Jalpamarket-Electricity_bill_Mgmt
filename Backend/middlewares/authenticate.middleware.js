@@ -12,13 +12,11 @@ export const authenticate = (roles) => {
       if (!token) {
         throw new CustomError("Unauthorized.Access denied", 401);
       }
-      console.log(token);
+
       // validity
       const payload = verifyToken(token);
-      console.log(payload);
       if (!payload) {
         throw new CustomError("Unauthorized.Access denied", 401);
-        
       }
       // payload?.exp
 
@@ -37,7 +35,6 @@ export const authenticate = (roles) => {
         email: payload.email,
       });
 
-      console.log(user);
       if (!user) {
         throw new CustomError("Unauthorized.Access denied", 401);
       }
@@ -49,12 +46,11 @@ export const authenticate = (roles) => {
       }
 
       req.user = {
-        _id:user._id,
-        first_name:user.first_name,
-        last_name:user.last_name,
+        _id: user._id,
         email: user.email,
-        role:user.role
-      }
+        role: user.role,
+        shopId: user.shopId,
+      };
 
       next();
     } catch (error) {
