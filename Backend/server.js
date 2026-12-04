@@ -13,6 +13,7 @@ import billRoutes from "./routes/bill.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
 import reportRoutes from "./routes/report.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
+import rentRoutes from "./routes/rent.routes.js";
 
 dotenv.config();
 
@@ -51,6 +52,7 @@ app.use("/api/bills", billRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/settings", settingsRoutes);
+app.use("/api/rent", rentRoutes);
 
 // ─── 404 Handler ──────────────────────────────────────────────────────────────
 app.use("*path", (req, res) => {

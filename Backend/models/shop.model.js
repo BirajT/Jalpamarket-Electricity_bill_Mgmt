@@ -38,6 +38,12 @@ const shopSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    // Default monthly rent amount for this shop
+    defaultRentAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     // Reference to the user account for this shop owner
     userId: {
       type: mongoose.Schema.Types.ObjectId,

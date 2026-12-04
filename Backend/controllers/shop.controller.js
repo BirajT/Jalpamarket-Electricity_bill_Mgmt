@@ -66,6 +66,7 @@ export const createShop = asyncHandler(async (req, res) => {
     email,
     address,
     password,
+    defaultRentAmount,
   } = req.body;
 
   if (!shopName || !shopNumber || !ownerName) {
@@ -100,6 +101,7 @@ export const createShop = asyncHandler(async (req, res) => {
     phone: phone || null,
     email: email || null,
     address: address || null,
+    defaultRentAmount: defaultRentAmount ?? 0,
   });
 
   let shopOwner = null;
@@ -138,7 +140,7 @@ export const createShop = asyncHandler(async (req, res) => {
 
 // PUT /api/shops/:id
 export const updateShop = asyncHandler(async (req, res) => {
-  const { shopName, shopNumber, ownerName, phone, email, address, isActive } = req.body;
+  const { shopName, shopNumber, ownerName, phone, email, address, isActive, defaultRentAmount } = req.body;
 
   const shop = await Shop.findById(req.params.id);
   if (!shop) {
@@ -158,7 +160,16 @@ export const updateShop = asyncHandler(async (req, res) => {
 
   const updated = await Shop.findByIdAndUpdate(
     req.params.id,
-    { shopName, shopNumber: shopNumber ? String(shopNumber).trim() : shop.shopNumber, ownerName, phone, email, address, isActive },
+    {
+      shopName,
+      shopNumber: shopNumber ? String(shopNumber).trim() : shop.shopNumber,
+      ownerName,
+      phone,
+      email,
+      address,
+      isActive,
+      ...(defaultRentAmount !== undefined && { defaultRentAmount }),
+    },
     { new: true, runValidators: true }
   ).populate("userId", "name email role");
 
@@ -246,9 +257,12 @@ export const createShopOwner = asyncHandler(async (req, res) => {
 
 // GET /api/shops/:id/last-reading  — get last bill's current reading for auto-fill
 export const getLastReading = asyncHandler(async (req, res) => {
-  const lastBill = await Bill.findOne({ shopId: req.params.id })
-    .sort({ billMonth: -1 })
-    .select("currentReading billMonth previousDue remainingDue paymentStatus finalAmount paidAmount");
+  const [lastBill, shop] = await Promise.all([
+    Bill.findOne({ shopId: req.params.id })
+      .sort({ billMonth: -1 })
+      .select("currentReading billMonth previousDue remainingDue paymentStatus finalAmount paidAmount"),
+    Shop.findById(req.params.id).select("defaultRentAmount"),
+  ]);
 
   res.status(200).json({
     success: true,
@@ -257,12 +271,12 @@ export const getLastReading = asyncHandler(async (req, res) => {
       ? {
           previousReading: lastBill.currentReading,
           lastBillMonth: lastBill.billMonth,
-          // Always carry forward remaining due if bill is not fully paid
           previousDue:
             lastBill.paymentStatus === "paid"
               ? 0
               : Math.max(lastBill.remainingDue, lastBill.finalAmount - lastBill.paidAmount),
+          defaultRentAmount: shop?.defaultRentAmount ?? 0,
         }
-      : { previousReading: 0, lastBillMonth: null, previousDue: 0 },
+      : { previousReading: 0, lastBillMonth: null, previousDue: 0, defaultRentAmount: shop?.defaultRentAmount ?? 0 },
   });
 });
